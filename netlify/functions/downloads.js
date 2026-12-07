@@ -8,12 +8,12 @@ exports.handler = async (event) => {
   const q = String(event.queryStringParameters?.q || "").trim().slice(0, 100);
   // Restrict search to records explicitly marked Public Domain or CC0.
   const terms = q ? ' AND title:(' + q.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, " ").replace(/\s+/g, " ").trim() + ')' : "";
-  const query = '(licenseurl:*publicdomain* OR licenseurl:*zero*) AND mediatype:movies' + terms;
+  const query = '(licenseurl:http*publicdomain* OR licenseurl:http*zero*) AND mediatype:movies' + terms;
   try {
     const params = new URLSearchParams({
       q: query,
       "fl[]": "identifier,title,year,licenseurl,rights",
-      rows: "18",
+      rows: "60",
       output: "json",
       "sort[]": "downloads desc"
     });
@@ -21,7 +21,7 @@ exports.handler = async (event) => {
     if (!response.ok) throw new Error("Internet Archive search failed");
     const search = await response.json();
     const docs = search.response?.docs || [];
-    const items = await Promise.all(docs.slice(0, 12).map(async (doc) => {
+    const items = await Promise.all(docs.slice(0, 40).map(async (doc) => {
       try {
         const metaResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(doc.identifier));
         if (!metaResponse.ok) return null;
@@ -58,7 +58,7 @@ exports.handler = async (event) => {
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify({ items: items.filter(Boolean), source: "Internet Archive", total: search.response?.numFound || 0 })
+      body: JSON.stringify({ items: items.filter(Boolean).slice(0, 30), source: "Internet Archive", total: search.response?.numFound || 0 })
     };
   } catch (error) {
     return { statusCode: 502, headers, body: JSON.stringify({ error: "The legal-download catalogue could not be reached. Please try again shortly." }) };
