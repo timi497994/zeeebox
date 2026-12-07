@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a12"><title>ZEEBOX Admin — Film Manager</title>
+<style>
+:root{color-scheme:dark;--bg:#090a12;--panel:#151827;--purple:#9565ff;--muted:#aeb4c6}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f8f8fc;font-family:Arial,sans-serif}header{padding:18px 5%;background:#111422;border-bottom:1px solid #ffffff18;display:flex;justify-content:space-between;align-items:center;gap:12px}.logo{font-size:23px;font-weight:900}.logo span{color:var(--purple)}main{max-width:1050px;margin:28px auto;padding:0 16px}.panel{background:var(--panel);border:1px solid #30364a;border-radius:13px;padding:20px;margin-bottom:18px}h1{font-size:26px;margin:0 0 8px}h2{font-size:19px;margin:0 0 14px}.muted{color:var(--muted);font-size:13px;line-height:1.6}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}label{font-size:12px;color:#c9cce0}input,textarea,select{width:100%;padding:12px;border-radius:8px;border:1px solid #414961;background:#20263a;color:white;font:inherit}textarea{min-height:90px;resize:vertical}.checks{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0}.checks label{display:flex;align-items:center;gap:7px}.checks input{width:auto}.btn{background:var(--purple);color:white;border:0;border-radius:8px;padding:12px 16px;font-weight:bold;cursor:pointer}.secondary{background:#28223e;border:1px solid #7252b5}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.status{font-size:13px;color:#d0baff;min-height:20px;margin-top:10px}.films{display:grid;gap:9px}.film{padding:13px;border:1px solid #343b50;border-radius:9px;display:flex;justify-content:space-between;align-items:center;gap:12px}.film small{display:block;color:var(--muted);margin-top:5px}.pill{font-size:11px;padding:5px 8px;border:1px solid #7252b5;border-radius:20px;color:#d8c8ff}.hidden{display:none!important}.warning{border-left:3px solid #d9a441;padding:10px 13px;background:#241f16;color:#e8d9b7;font-size:12px;line-height:1.6}@media(max-width:650px){.grid{grid-template-columns:1fr}.film{align-items:flex-start;flex-direction:column}header{padding:15px 4%}}
+</style>
+</head>
+<body>
+<header><div class="logo">ZEE<span>BOX</span> <span style="color:#aeb4c6;font-size:12px">ADMIN</span></div><div class="row"><a href="/" style="color:#d7c9ff;font-size:13px">View website</a><button id="signOut" class="btn secondary hidden">Sign out</button></div></header>
+<main>
+<section class="panel" id="loginPanel"><h1>Administrator sign in</h1><p class="muted">Only accounts explicitly assigned the ZEEBOX administrator role can manage films.</p><div class="grid"><div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username"></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"></div></div><div class="row" style="margin-top:14px"><button class="btn" id="signIn">Sign in</button></div><p class="status" id="loginStatus" aria-live="polite"></p></section>
+<section id="manager" class="hidden">
+<div class="panel"><h1>Film manager</h1><p class="muted">Create and maintain the licensed catalogue. A film remains unpublished until its rights, metadata and media files have been checked.</p><div class="warning">Do not publish a title until ZEEBOX has written permission for the selected territory and usage. Streaming and offline download rights are separate. This page records media file paths; it does not upload video files yet.</div></div>
+<div class="panel"><h2 id="formTitle">Add a film</h2><form id="filmForm">
+<input type="hidden" id="filmId">
+<div class="grid">
+<div class="field"><label for="title">Film title *</label><input id="title" required maxlength="180"></div>
+<div class="field"><label for="year">Release year</label><input id="year" type="number" min="1888" max="2200"></div>
+<div class="field"><label for="category">Category</label><input id="category" placeholder="Nollywood, Action, Drama…"></div>
+<div class="field"><label for="tier">Access tier</label><select id="tier"><option value="free">Free</option><option value="premium">Premium</option></select></div>
+<div class="field full"><label for="poster">Poster image URL</label><input id="poster" type="url" placeholder="https://…"></div>
+<div class="field full"><label for="description">Description</label><textarea id="description"></textarea></div>
+<div class="field"><label for="territories">Licensed territories (ISO country codes, comma-separated)</label><input id="territories" value="NG" placeholder="NG, GH"></div>
+<div class="field"><label for="expiry">Licence expiry date (optional)</label><input id="expiry" type="date"></div>
+<div class="field"><label for="streamPath">Private storage path for streaming file</label><input id="streamPath" placeholder="folder/film-stream.mp4"></div>
+<div class="field"><label for="downloadPath">Private storage path for download file</label><input id="downloadPath" placeholder="folder/film-download.mp4"></div>
+</div>
+<div class="checks">
+<label><input id="streaming" type="checkbox"> Streaming rights approved</label>
+<label><input id="download" type="checkbox"> Offline download rights approved</label>
+<label><input id="published" type="checkbox"> Publish in catalogue</label>
+</div>
+<div class="row"><button class="btn" type="submit" id="saveFilm">Save film</button><button class="btn secondary" type="button" id="resetForm">Clear form</button></div><p class="status" id="formStatus" aria-live="polite"></p>
+</form></div>
+<div class="panel"><div class="row" style="justify-content:space-between"><h2>Current films</h2><button class="btn secondary" id="refresh">Refresh list</button></div><div class="films" id="filmList"><p class="muted">Loading films…</p></div></div>
+<div class="panel"><h2>Media storage setup</h2><p class="muted">After Supabase resumes, create a private Storage bucket named <b>licensed-films</b>. Upload each authorised video there, then enter its exact object path above. Never make this bucket public. The manager registers the paths for secure, temporary playback/download links.</p></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="https://frfcbjrbbxggetrvslzx.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_jbJR7rjQK2j7aajHadgTpA_ndGLfqoG";
+const client=window.supabase?.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let currentFilms=[];
+function status(id,msg){$(id).textContent=msg||""}
+async function token(){const {data,error}=await client.auth.getSession();if(error)throw error;if(!data.session?.access_token)throw Error("Please sign in again.");return data.session.access_token}
+async function api(method="GET",payload){const access=await token();const response=await fetch("/.netlify/functions/admin-films",{method,headers:{authorization:"Bearer "+access,"content-type":"application/json"},...(payload?{body:JSON.stringify(payload)}:{})});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Admin request failed.");return data}
+function showManager(){ $("loginPanel").classList.add("hidden");$("manager").classList.remove("hidden");$("signOut").classList.remove("hidden");loadFilms()}
+function showLogin(){ $("loginPanel").classList.remove("hidden");$("manager").classList.add("hidden");$("signOut").classList.add("hidden")}
+async function checkSession(){if(!client){status("loginStatus","Supabase client could not load.");return}const {data:{session}}=await client.auth.getSession();if(!session){showLogin();return}try{await api("GET");showManager()}catch(e){showLogin();status("loginStatus",e.message)}}
+$("signIn").addEventListener("click",async()=>{status("loginStatus","Signing in…");try{const {error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)throw error;await checkSession()}catch(e){status("loginStatus",e.message)}});
+$("signOut").addEventListener("click",async()=>{await client.auth.signOut();showLogin();status("loginStatus","Signed out.")});
+function clearForm(){$("filmForm").reset();$("filmId").value="";$("territories").value="NG";$("formTitle").textContent="Add a film";status("formStatus","")}
+$("resetForm").addEventListener("click",clearForm);
+function editFilm(f){$("filmId").value=f.id;$("title").value=f.title||"";$("year").value=f.release_year||"";$("category").value=f.category||"";$("tier").value=f.access_tier||"free";$("poster").value=f.poster_url||"";$("description").value=f.description||"";$("territories").value=(f.territories||["NG"]).join(", ");$("expiry").value=f.licence_expires_at?f.licence_expires_at.slice(0,10):"";$("streaming").checked=!!f.streaming_allowed;$("download").checked=!!f.download_allowed;$("published").checked=!!f.is_published;$("formTitle").textContent="Edit film";window.scrollTo({top:0,behavior:"smooth"})}
+async function loadFilms(){ $("filmList").innerHTML='<p class="muted">Loading films…</p>';try{const data=await api("GET");currentFilms=data.films||[];$("filmList").innerHTML=currentFilms.length?currentFilms.map(f=>'<div class="film"><div><b>'+esc(f.title)+'</b><small>'+esc(f.access_tier.toUpperCase())+' · '+(f.is_published?"Published":"Unpublished")+' · Stream: '+(f.streaming_allowed?"Yes":"No")+' · Download: '+(f.download_allowed?"Yes":"No")+'</small></div><div class="row"><span class="pill">'+esc((f.territories||[]).join(", "))+'</span><button class="btn secondary edit" data-id="'+esc(f.id)+'">Edit</button></div></div>').join(""):'<p class="muted">No films have been added yet.</p>'}catch(e){$("filmList").innerHTML='<p class="status">'+esc(e.message)+'</p>'}}
+$("refresh").addEventListener("click",loadFilms);
+$("filmList").addEventListener("click",e=>{const b=e.target.closest(".edit");if(!b)return;const f=currentFilms.find(x=>x.id===b.dataset.id);if(f)editFilm(f)});
+$("filmForm").addEventListener("submit",async e=>{e.preventDefault();$("saveFilm").disabled=true;status("formStatus","Saving film details…");try{const territories=$("territories").value.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);const payload={id:$("filmId").value||undefined,title:$("title").value,release_year:$("year").value||null,category:$("category").value,access_tier:$("tier").value,poster_url:$("poster").value,description:$("description").value,territories,licence_expires_at:$("expiry").value||null,streaming_allowed:$("streaming").checked,download_allowed:$("download").checked,is_published:$("published").checked,stream_path:$("streamPath").value,download_path:$("downloadPath").value};const data=await api("POST",payload);status("formStatus","Saved: "+data.film.title+". Registered assets: "+(data.registeredAssets.join(", ")||"none"));clearForm();await loadFilms()}catch(err){status("formStatus",err.message)}finally{$("saveFilm").disabled=false}});
+if(client)client.auth.onAuthStateChange(()=>checkSession());
+checkSession();
+</script>
+</body></html>
