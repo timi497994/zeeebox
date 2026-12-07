@@ -47,7 +47,7 @@ exports.handler = async (event) => {
       id: x.id.videoId, title: x.snippet.title, description: x.snippet.description,
       channel: x.snippet.channelTitle, publishedAt: x.snippet.publishedAt,
       poster: x.snippet.thumbnails?.high?.url || x.snippet.thumbnails?.medium?.url || "",
-      source: "YouTube · Nigeria region checked"
+      source: "Online video"
     }));
     return { statusCode: 200, headers, body: JSON.stringify({ items, nextPageToken: data.nextPageToken || null, source: "YouTube" }) };
   } catch (error) {
