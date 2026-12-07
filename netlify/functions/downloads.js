@@ -6,14 +6,17 @@ exports.handler = async (event) => {
   };
   if (event.httpMethod === "OPTIONS") return { statusCode: 204, headers };
   const q = String(event.queryStringParameters?.q || "").trim().slice(0, 100);
-  // Restrict search to records explicitly marked Public Domain or CC0.
-  const terms = q ? ' AND title:(' + q.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, " ").replace(/\s+/g, " ").trim() + ')' : "";
-  const query = '(licenseurl:http*publicdomain* OR licenseurl:http*zero*) AND mediatype:movies' + terms;
+  // Search records labelled Public Domain, CC0, CC BY, CC BY-SA or CC BY-ND.
+  // NonCommercial licences are deliberately excluded because ZEEBOX plans a mixed model.
+  const safeTitle = q.replace(/[+\-!(){}\[\]^"~*?:\\/]/g, " ").replace(/\s+/g, " ").trim();
+  const terms = safeTitle ? ' AND title:(' + safeTitle + ')' : "";
+  const licenceQuery = '(licenseurl:http*publicdomain* OR licenseurl:http*zero* OR licenseurl:http*creativecommons.org/licenses/by/* OR licenseurl:http*creativecommons.org/licenses/by-sa/* OR licenseurl:http*creativecommons.org/licenses/by-nd/*)';
+  const query = licenceQuery + ' AND mediatype:movies' + terms;
   try {
     const params = new URLSearchParams({
       q: query,
       "fl[]": "identifier,title,year,licenseurl,rights",
-      rows: "60",
+      rows: "100",
       output: "json",
       "sort[]": "downloads desc"
     });
@@ -21,14 +24,17 @@ exports.handler = async (event) => {
     if (!response.ok) throw new Error("Internet Archive search failed");
     const search = await response.json();
     const docs = search.response?.docs || [];
-    const items = await Promise.all(docs.slice(0, 40).map(async (doc) => {
+    const items = await Promise.all(docs.slice(0, 60).map(async (doc) => {
       try {
         const metaResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(doc.identifier));
         if (!metaResponse.ok) return null;
         const meta = await metaResponse.json();
         const license = String(meta.metadata?.licenseurl || doc.licenseurl || "").toLowerCase();
         const isPublicDomain = license.includes("publicdomain") || license.includes("/zero/");
-        if (!isPublicDomain) return null;
+        const isCCBY = /creativecommons\.org\/licenses\/by\/[0-9.]+/.test(license);
+        const isCCBYSA = /creativecommons\.org\/licenses\/by-sa\/[0-9.]+/.test(license);
+        const isCCBYND = /creativecommons\.org\/licenses\/by-nd\/[0-9.]+/.test(license);
+        if (!isPublicDomain && !isCCBY && !isCCBYSA && !isCCBYND) return null;
         const files = (meta.files || []).filter(file => {
           const name = String(file.name || "").toLowerCase();
           const format = String(file.format || "").toLowerCase();
@@ -41,12 +47,15 @@ exports.handler = async (event) => {
         const file = files[0];
         const id = doc.identifier;
         const filename = file.name.split("/").map(encodeURIComponent).join("/");
+        const rightsLabel = isPublicDomain ? (license.includes("/zero/") ? "CC0 · Public domain dedication" : "Public Domain") : isCCBYSA ? "CC BY-SA · Attribution + ShareAlike" : isCCBYND ? "CC BY-ND · Attribution + NoDerivatives" : "CC BY · Attribution";
         return {
           id,
           title: String(meta.metadata?.title || doc.title || id).slice(0, 180),
           year: String(meta.metadata?.year || doc.year || ""),
+          creator: String(meta.metadata?.creator || meta.metadata?.contributor || "Creator not listed").slice(0, 180),
           format: "MP4",
-          rightsLabel: license.includes("/zero/") ? "CC0 · Public domain dedication" : "Public Domain",
+          rightsLabel,
+          licenseUrl: license,
           poster: "https://archive.org/services/img/" + encodeURIComponent(id),
           downloadUrl: "https://archive.org/download/" + encodeURIComponent(id) + "/" + filename,
           sourceUrl: "https://archive.org/details/" + encodeURIComponent(id)
@@ -61,6 +70,6 @@ exports.handler = async (event) => {
       body: JSON.stringify({ items: items.filter(Boolean).slice(0, 30), source: "Internet Archive", total: search.response?.numFound || 0 })
     };
   } catch (error) {
-    return { statusCode: 502, headers, body: JSON.stringify({ error: "The legal-download catalogue could not be reached. Please try again shortly." }) };
+    return { statusCode: 502, headers, body: JSON.stringify({ error: "The authorised-download catalogue could not be reached. Please try again shortly." }) };
   }
 };
