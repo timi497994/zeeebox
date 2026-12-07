@@ -64,10 +64,73 @@ exports.handler = async (event) => {
         return null;
       }
     }));
+    const archiveItems = items.filter(Boolean);
+    let commonsItems = [];
+    try {
+      const commonsParams = new URLSearchParams({
+        action: "query",
+        format: "json",
+        generator: "search",
+        gsrsearch: "filetype:video " + (safeTitle || "short film"),
+        gsrnamespace: "6",
+        gsrlimit: "25",
+        prop: "imageinfo",
+        iiprop: "url|mime|size|extmetadata",
+        iiurlwidth: "400"
+      });
+      const commonsResponse = await fetch("https://commons.wikimedia.org/w/api.php?" + commonsParams.toString(), {
+        headers: { "user-agent": "ZEEBOX movie catalogue (https://zeebox.netlify.app/)" }
+      });
+      if (commonsResponse.ok) {
+        const commonsData = await commonsResponse.json();
+        const pages = Object.values(commonsData.query?.pages || {});
+        commonsItems = pages.map(page => {
+          const info = page.imageinfo?.[0];
+          if (!info || !String(info.mime || "").startsWith("video/") || !info.url) return null;
+          const meta = info.extmetadata || {};
+          const license = String(meta.LicenseShortName?.value || "").replace(/<[^>]*>/g, "").trim();
+          const licenseUrl = String(meta.LicenseUrl?.value || "").trim();
+          const licenseText = license.toLowerCase();
+          const permitted = /public domain|cc0|cc by(?:\s|$)|cc by-sa|cc by-nd/.test(licenseText);
+          if (!permitted || /non.?commercial|nc-/.test(licenseText) || !licenseUrl) return null;
+          if (String(meta.Restrictions?.value || "").replace(/<[^>]*>/g, "").trim()) return null;
+          const plain = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+          const title = String(page.title || "").replace(/^File:/, "").replace(/\.[^.]+$/, "").replace(/_/g, " ");
+          const creator = plain(meta.Artist?.value || meta.Credit?.value || "Creator not listed");
+          return {
+            id: "commons:" + page.pageid,
+            title: title.slice(0, 180),
+            year: "",
+            creator: creator.slice(0, 180),
+            format: String(info.mime).includes("webm") ? "WebM" : String(info.mime).includes("ogg") ? "OGV" : "Video",
+            rightsLabel: license,
+            licenseUrl,
+            poster: info.thumburl || "",
+            downloadUrl: info.url,
+            sourceUrl: info.descriptionurl || ("https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title).replace(/%3A/g, ":")),
+            source: "Wikimedia Commons"
+          };
+        }).filter(Boolean);
+      }
+    } catch (_) {
+      // Keep Internet Archive results available if Commons is temporarily unavailable.
+    }
+    const combined = [...archiveItems, ...commonsItems];
+    const seen = new Set();
+    const unique = combined.filter(item => {
+      const key = String(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 30);
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify({ items: items.filter(Boolean).slice(0, 30), source: "Internet Archive", total: search.response?.numFound || 0 })
+      body: JSON.stringify({
+        items: unique,
+        sources: ["Internet Archive", "Wikimedia Commons"],
+        total: Number(search.response?.numFound || 0) + commonsItems.length
+      })
     };
   } catch (error) {
     return { statusCode: 502, headers, body: JSON.stringify({ error: "The authorised-download catalogue could not be reached. Please try again shortly." }) };
