@@ -33,7 +33,6 @@ exports.handler = async (event) => {
           const name = String(file.name || "").toLowerCase();
           const format = String(file.format || "").toLowerCase();
           return name.endsWith(".mp4") &&
-            !name.includes("_") &&
             !String(file.source || "").toLowerCase().includes("stream only") &&
             Number(file.size || 0) > 0 &&
             (format.includes("mpeg4") || format.includes("h.264") || format.includes("mp4") || name.endsWith(".mp4"));
