@@ -86,7 +86,8 @@ exports.handler = async (event) => {
         const pages = Object.values(commonsData.query?.pages || {});
         commonsItems = pages.map(page => {
           const info = page.imageinfo?.[0];
-          if (!info || !String(info.mime || "").startsWith("video/") || !info.url) return null;
+          const mime = String(info?.mime || "").toLowerCase();
+          if (!info || !info.url || !mime.startsWith("video/") || !(mime.includes("mp4") || mime.includes("webm"))) return null;
           const meta = info.extmetadata || {};
           const license = String(meta.LicenseShortName?.value || "").replace(/<[^>]*>/g, "").trim();
           const licenseUrl = String(meta.LicenseUrl?.value || "").trim();
